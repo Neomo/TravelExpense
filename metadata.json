@@ -1,0 +1,6 @@
+{
+  "name": "差旅票据报销助手",
+  "description": "纯前端本地运行的发票自动解析与差旅报销助手，支持中文票据离线识别、行程智能编组、补贴自动计算与多格式导出。",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

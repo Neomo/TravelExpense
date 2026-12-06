@@ -1,6 +1,8 @@
 import {
   AppSettings,
   BackupPayload,
+  DailyWorkLog,
+  InvoiceLedgerRecord,
   InvoiceRecord,
   LedgerRecord,
   ReimbursementClaim,
@@ -10,6 +12,7 @@ import {
 } from '../types/domain';
 import { DEFAULT_SUBSIDY_CONFIG } from './subsidyEngine';
 import { BUILTIN_TICKET_SCHEMAS } from './typeRegistry';
+import { toInvoiceLedgerRecord } from './invoiceLedgerService';
 
 const DB_NAME = 'travel_expense_local_db';
 const DB_VERSION = 3;
@@ -19,6 +22,7 @@ export const CURRENT_SCHEMA_VERSION = 3;
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   theme: 'light',
+  uiStyle: 'looseleaf',
   includeSubsidyInSummary: false,
   chartIncludeSubsidy: false,
 };
@@ -31,6 +35,8 @@ export interface PersistedWorkspaceState {
   trips: TripRecord[];
   claims: ReimbursementClaim[];
   ledger: LedgerRecord[];
+  invoiceLedger: InvoiceLedgerRecord[];
+  dailyWorkLogs: DailyWorkLog[];
 }
 
 export function loadSettingsFromLocalStorage(): AppSettings {
@@ -75,6 +81,8 @@ export async function loadWorkspaceState(): Promise<PersistedWorkspaceState> {
     trips: [],
     claims: [],
     ledger: [],
+    invoiceLedger: [],
+    dailyWorkLogs: [],
   };
 
   try {
@@ -91,15 +99,67 @@ export async function loadWorkspaceState(): Promise<PersistedWorkspaceState> {
         }
         const customSchemas = (data.schemas || []).filter((s) => !s.isBuiltin);
         const mergedSchemas = [...BUILTIN_TICKET_SCHEMAS, ...customSchemas];
+        const loadedClaims = Array.isArray(data.claims) ? data.claims : [];
+        const loadedTrips = Array.isArray(data.trips) ? data.trips : [];
+        const loadedInvoices = Array.isArray(data.invoices) ? data.invoices : [];
+        let loadedInvoiceLedger: InvoiceLedgerRecord[] = Array.isArray(data.invoiceLedger)
+          ? data.invoiceLedger
+          : [];
+
+        // Backfill invoiceLedger from existing claims & workspace invoices if upgrading from earlier version
+        const existingTicketIds = new Set(loadedInvoiceLedger.map((r) => r.ticketId).filter(Boolean));
+        const ledgerById = new Map<string, InvoiceLedgerRecord>(
+          loadedInvoiceLedger.map((r) => [r.id, r])
+        );
+
+        for (const claim of loadedClaims) {
+          const tripMap = new Map(claim.trips.map((t) => [t.id, t]));
+          for (const ci of claim.invoices || []) {
+            if (!ledgerById.has(ci.id)) {
+              const trip = ci.tripId ? tripMap.get(ci.tripId) : undefined;
+              ledgerById.set(
+                ci.id,
+                toInvoiceLedgerRecord(ci, {
+                  existingTicketIds,
+                  tripName: trip?.name,
+                  claimId: claim.id,
+                  claimNo: claim.claimNo,
+                })
+              );
+            }
+          }
+        }
+
+        const wsTripMap = new Map(loadedTrips.map((t) => [t.id, t]));
+        for (const wi of loadedInvoices) {
+          if (!ledgerById.has(wi.id)) {
+            const trip = wi.tripId ? wsTripMap.get(wi.tripId) : undefined;
+            ledgerById.set(
+              wi.id,
+              toInvoiceLedgerRecord(wi, {
+                existingTicketIds,
+                tripName: trip?.name,
+              })
+            );
+          }
+        }
+
+        loadedInvoiceLedger = Array.from(ledgerById.values());
+        const syncedWorkspaceInvoices = loadedInvoices.map((wi) => {
+          const rec = ledgerById.get(wi.id);
+          return rec && !wi.ticketId ? { ...wi, ticketId: rec.ticketId } : wi;
+        });
 
         resolve({
           schemaVersion: CURRENT_SCHEMA_VERSION,
           schemas: mergedSchemas,
           subsidyConfig: data.subsidyConfig ? { ...DEFAULT_SUBSIDY_CONFIG, ...data.subsidyConfig } : DEFAULT_SUBSIDY_CONFIG,
-          invoices: Array.isArray(data.invoices) ? data.invoices : [],
-          trips: Array.isArray(data.trips) ? data.trips : [],
-          claims: Array.isArray(data.claims) ? data.claims : [],
+          invoices: syncedWorkspaceInvoices,
+          trips: loadedTrips,
+          claims: loadedClaims,
           ledger: Array.isArray(data.ledger) ? data.ledger : [],
+          invoiceLedger: loadedInvoiceLedger,
+          dailyWorkLogs: Array.isArray(data.dailyWorkLogs) ? data.dailyWorkLogs : [],
         });
       };
       req.onerror = () => resolve(fallback);
@@ -150,6 +210,8 @@ export function buildBackupPayload(state: PersistedWorkspaceState, settings: App
     trips: state.trips,
     claims: state.claims,
     ledger: state.ledger,
+    invoiceLedger: state.invoiceLedger,
+    dailyWorkLogs: state.dailyWorkLogs,
     settings,
   };
 }

@@ -1,0 +1,5 @@
+export * from '@/src/lib/ink/paper/edges'
+export * from '@/src/lib/ink/paper/shadows'
+export * from '@/src/lib/ink/paper/stocks'
+export * from '@/src/lib/ink/paper/props'
+export * from '@/src/lib/ink/paper/faces'

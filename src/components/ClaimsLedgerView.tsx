@@ -6,25 +6,31 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
-import { ReimbursementClaim } from '../types/domain';
+import { ReimbursementClaim, TicketTypeSchema } from '../types/domain';
+import { ClaimsChartsSection } from './ClaimsChartsSection';
 
 interface ClaimsLedgerViewProps {
   claims: ReimbursementClaim[];
+  schemas?: TicketTypeSchema[];
   onViewClaimTrips: (claimId: string) => void;
   onExportClaim: (claimId: string) => void;
   onUpdateClaimStatus: (claimId: string, status: ReimbursementClaim['status']) => void;
   onDeleteClaim: (claimId: string) => void;
+  onNotify?: (msg: string) => void;
 }
 
 export const ClaimsLedgerView: React.FC<ClaimsLedgerViewProps> = ({
   claims,
+  schemas,
   onViewClaimTrips,
   onExportClaim,
   onUpdateClaimStatus,
   onDeleteClaim,
+  onNotify,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [selectedClaimId, setSelectedClaimId] = useState<string | null>(null);
 
   const filteredClaims = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -38,6 +44,11 @@ export const ClaimsLedgerView: React.FC<ClaimsLedgerViewProps> = ({
       return true;
     });
   }, [claims, searchQuery, statusFilter]);
+
+  const selectedClaim = useMemo(
+    () => filteredClaims.find((c) => c.id === selectedClaimId) || null,
+    [filteredClaims, selectedClaimId]
+  );
 
   const totals = useMemo(() => {
     let paid = 0;
@@ -91,7 +102,7 @@ export const ClaimsLedgerView: React.FC<ClaimsLedgerViewProps> = ({
               报销台账（历史报销单据）
             </h2>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              所有已生成的正式差旅报销单据独立归档保存，清空工作台票据不会影响此处记录
+              所有已生成的正式差旅报销单据独立归档保存 · 点击任意行可在下方仅展示该报销单的可视化图表
             </p>
           </div>
 
@@ -147,85 +158,127 @@ export const ClaimsLedgerView: React.FC<ClaimsLedgerViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {filteredClaims.map((c) => (
-                  <tr key={c.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                    <td className="font-mono-num whitespace-nowrap px-3 py-3 text-xs font-semibold text-blue-700 dark:text-blue-400">
-                      {c.claimNo}
-                    </td>
-                    <td className="max-w-[260px] px-3 py-3">
-                      <div className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
-                        {c.title}
-                      </div>
-                      <div className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
-                        {c.trips.map((t) => t.name).join('；')}
-                      </div>
-                    </td>
-                    <td className="font-mono-num whitespace-nowrap px-3 py-3 text-xs text-slate-600 dark:text-slate-400">
-                      {c.createdAt.slice(0, 10)}
-                    </td>
-                    <td className="font-mono-num whitespace-nowrap px-3 py-3 text-right text-xs text-slate-700 dark:text-slate-300">
-                      {c.invoiceCount}张 / {c.travelDays}天
-                    </td>
-                    <td className="font-mono-num whitespace-nowrap px-3 py-3 text-right text-xs">
-                      ¥{c.invoicePaidTotal.toFixed(2)}
-                    </td>
-                    <td className="font-mono-num whitespace-nowrap px-3 py-3 text-right text-xs text-blue-600 dark:text-blue-400">
-                      ¥{c.subsidyTotal.toFixed(2)}
-                    </td>
-                    <td className="font-mono-num whitespace-nowrap px-3 py-3 text-right text-xs font-bold text-slate-900 dark:text-slate-100">
-                      ¥{c.grandTotal.toFixed(2)}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-3 text-xs">
-                      <select
-                        value={c.status}
-                        onChange={(e) =>
-                          onUpdateClaimStatus(c.id, e.target.value as ReimbursementClaim['status'])
-                        }
-                        className="rounded border border-slate-200 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-800"
+                {filteredClaims.map((c) => {
+                  const isSelected = selectedClaim?.id === c.id;
+                  return (
+                    <tr
+                      key={c.id}
+                      onClick={() => setSelectedClaimId((prev) => (prev === c.id ? null : c.id))}
+                      aria-selected={isSelected}
+                      className={`cursor-pointer transition-colors ${
+                        isSelected
+                          ? 'bg-blue-50/80 hover:bg-blue-50 dark:bg-blue-950/35 dark:hover:bg-blue-950/50'
+                          : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/40'
+                      }`}
+                    >
+                      <td className="font-mono-num whitespace-nowrap px-3 py-3 text-xs font-semibold text-blue-700 dark:text-blue-400">
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="radio"
+                            name="classic-selected-claim"
+                            checked={isSelected}
+                            onChange={() => {}}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedClaimId((prev) => (prev === c.id ? null : c.id));
+                            }}
+                            aria-label={`选择报销单 ${c.claimNo}`}
+                            className="h-3.5 w-3.5 cursor-pointer text-blue-600 focus:ring-blue-500"
+                          />
+                          <span>{c.claimNo}</span>
+                        </div>
+                      </td>
+                      <td className="max-w-[260px] px-3 py-3">
+                        <div className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
+                          {c.title}
+                        </div>
+                        <div className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
+                          {c.trips.map((t) => t.name).join('；')}
+                        </div>
+                      </td>
+                      <td className="font-mono-num whitespace-nowrap px-3 py-3 text-xs text-slate-600 dark:text-slate-400">
+                        {c.createdAt.slice(0, 10)}
+                      </td>
+                      <td className="font-mono-num whitespace-nowrap px-3 py-3 text-right text-xs text-slate-700 dark:text-slate-300">
+                        {c.invoiceCount}张 / {c.travelDays}天
+                      </td>
+                      <td className="font-mono-num whitespace-nowrap px-3 py-3 text-right text-xs">
+                        ¥{c.invoicePaidTotal.toFixed(2)}
+                      </td>
+                      <td className="font-mono-num whitespace-nowrap px-3 py-3 text-right text-xs text-blue-600 dark:text-blue-400">
+                        ¥{c.subsidyTotal.toFixed(2)}
+                      </td>
+                      <td className="font-mono-num whitespace-nowrap px-3 py-3 text-right text-xs font-bold text-slate-900 dark:text-slate-100">
+                        ¥{c.grandTotal.toFixed(2)}
+                      </td>
+                      <td
+                        className="whitespace-nowrap px-3 py-3 text-xs"
+                        onClick={(e) => e.stopPropagation()}
                       >
-                        <option value="待报销">待报销</option>
-                        <option value="已提交">已提交</option>
-                        <option value="已打款">已打款</option>
-                        <option value="已归档">已归档</option>
-                      </select>
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-3 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => onViewClaimTrips(c.id)}
-                          className="flex items-center gap-1 rounded border border-slate-200 px-2 py-1 text-xs text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                          title="在行程编组与补贴页面查看/更新此报销单"
+                        <select
+                          value={c.status}
+                          onChange={(e) =>
+                            onUpdateClaimStatus(c.id, e.target.value as ReimbursementClaim['status'])
+                          }
+                          className="rounded border border-slate-200 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-800"
                         >
-                          <Eye className="h-3.5 w-3.5" />
-                          行程详情
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onExportClaim(c.id)}
-                          className="flex items-center gap-1 rounded bg-blue-600 px-2 py-1 text-xs font-medium text-white hover:bg-blue-700"
-                          title="导出此报销单"
-                        >
-                          <Download className="h-3.5 w-3.5" />
-                          导出
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteClaim(c.id)}
-                          className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
-                          title="删除报销单"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                          <option value="待报销">待报销</option>
+                          <option value="已提交">已提交</option>
+                          <option value="已打款">已打款</option>
+                          <option value="已归档">已归档</option>
+                        </select>
+                      </td>
+                      <td
+                        className="whitespace-nowrap px-3 py-3 text-right"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onViewClaimTrips(c.id)}
+                            className="flex items-center gap-1 rounded border border-slate-200 px-2 py-1 text-xs text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                            title="在行程编组与补贴页面查看/更新此报销单"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            行程详情
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onExportClaim(c.id)}
+                            className="flex items-center gap-1 rounded bg-blue-600 px-2 py-1 text-xs font-medium text-white hover:bg-blue-700"
+                            title="导出此报销单"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                            导出
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteClaim(c.id)}
+                            className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
+                            title="删除报销单"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
       </div>
+
+      {/* Visualization Charts Below Claims Table */}
+      <ClaimsChartsSection
+        claims={filteredClaims}
+        selectedClaim={selectedClaim}
+        onSelectClaim={setSelectedClaimId}
+        schemas={schemas}
+        variant="classic"
+        onNotify={onNotify}
+      />
     </div>
   );
 };

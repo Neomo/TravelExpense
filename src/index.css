@@ -1,4 +1,6 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "./styles/looseleaf-theme.css";
 @custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {

@@ -40,6 +40,7 @@ export interface ValidationIssue {
 
 export interface InvoiceRecord {
   id: string;
+  ticketId?: string;
   fileName: string;
   fileType: 'image' | 'pdf';
   imageDataUrl?: string;
@@ -212,10 +213,49 @@ export interface LedgerRecord {
   updatedAt: string;
 }
 
+export type UiStyle = 'looseleaf' | 'classic';
+
 export interface AppSettings {
   theme: 'light' | 'dark';
+  uiStyle: UiStyle;
   includeSubsidyInSummary: boolean;
   chartIncludeSubsidy: boolean;
+}
+
+export interface InvoiceLedgerRecord {
+  id: string;
+  ticketId: string;
+  fileName: string;
+  fileType: 'image' | 'pdf';
+  typeKey: string;
+  expenseCategory: string;
+  expenseCategoryLabel: string;
+  confidence: number;
+  needsReview: boolean;
+  fields: Record<string, string | number>;
+  direction?: '去程' | '返程' | '单程' | '';
+  normalizedCity?: string;
+  validationIssues: ValidationIssue[];
+  tripId?: string;
+  tripName?: string;
+  claimId?: string;
+  claimNo?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DailyWorkItem {
+  id: string;
+  text: string;
+  done: boolean;
+  createdAt: string;
+}
+
+export interface DailyWorkLog {
+  date: string; // YYYY-MM-DD
+  notes: string;
+  workItems: DailyWorkItem[];
+  updatedAt: string;
 }
 
 export interface BackupPayload {
@@ -227,7 +267,16 @@ export interface BackupPayload {
   trips: TripRecord[];
   claims: ReimbursementClaim[];
   ledger: LedgerRecord[];
+  invoiceLedger?: InvoiceLedgerRecord[];
+  dailyWorkLogs?: DailyWorkLog[];
   settings: AppSettings;
 }
 
-export type ActiveTab = 'workspace' | 'trips' | 'claims' | 'ledger' | 'export' | 'settings';
+export type ActiveTab =
+  | 'workspace'
+  | 'trips'
+  | 'claims'
+  | 'ledger'
+  | 'invoiceLedger'
+  | 'export'
+  | 'settings';
